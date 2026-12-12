@@ -1,0 +1,20 @@
+name: tests
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [18, 20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: node test.js
+      - name: CLI smoke test
+        run: |
+          printf '분위기가 좋네요. 커피도 맛있네요.\n' > sample.txt
+          node cli.js sample.txt --json

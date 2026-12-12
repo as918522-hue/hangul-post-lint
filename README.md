@@ -1,5 +1,7 @@
 # hangul-post-lint
 
+[![tests](https://github.com/as918522-hue/hangul-post-lint/actions/workflows/test.yml/badge.svg)](https://github.com/as918522-hue/hangul-post-lint/actions/workflows/test.yml)
+
 **Pre-publish linter for Korean blog posts.** Paste a draft, get every line that will make it read like filler, sound repetitive, or get flagged as risky ad copy, before it goes live.
 
 **Live demo:** https://as918522-hue.github.io/hangul-post-lint/ (runs fully in your browser, nothing is uploaded)
@@ -54,9 +56,12 @@ const result = lint(text, { keyword: '성수 카페', title: '성수 카페 추�
 console.log(result.score, result.issues);
 ```
 
-### Grok rewrite (optional)
+### Fix with Grok
 
-`--grok` sends the post and the linter findings to the xAI API and asks Grok to fix only the flagged problems without adding new claims. The rewrite is linted again so you can see the score change.
+The linter finds problems; Grok fixes them. Both the web demo and the CLI send the post plus the linter findings to the xAI API (`grok-4.7` by default) with strict instructions: fix only what was flagged, keep every fact, number and name, add no new claims. The rewrite is linted again so you see the score change and can check that nothing new slipped in.
+
+- **Web:** paste your xAI API key in the "Grok으로 고치기" panel. The key stays in your browser (localStorage) and is sent only to `api.x.ai`.
+- **CLI:** `--grok` sends the post and the linter findings to the xAI API and asks Grok to fix only the flagged problems without adding new claims. The rewrite is linted again so you can see the score change.
 
 ```bash
 export XAI_API_KEY=your_key      # https://console.x.ai
@@ -70,7 +75,7 @@ node cli.js post.txt --grok --model grok-4.7
 node test.js
 ```
 
-No dependencies. Works in any modern browser and Node 18+.
+Tests run on every push via GitHub Actions. No dependencies. Works in any modern browser and Node 18+.
 
 ## License
 

@@ -71,4 +71,14 @@ test('CRLF input is normalized', () => {
   assert.strictEqual(r.stats.paragraphs, 2);
 });
 
+test('Grok request carries findings and post', () => {
+  const { buildGrokRequest } = require('./lint');
+  const text = '정말 정말 좋아요.';
+  const req = buildGrokRequest(text, lint(text));
+  assert.strictEqual(req.model, 'grok-4.7');
+  assert.strictEqual(req.messages[0].role, 'system');
+  assert.ok(req.messages[1].content.includes('word-repeat'));
+  assert.ok(req.messages[1].content.endsWith(text));
+});
+
 console.log(`\n${passed} tests passed`);

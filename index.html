@@ -42,6 +42,9 @@
   .good { color:var(--ok); }
   footer { max-width:1180px; margin:0 auto; padding:0 20px 30px; color:var(--muted); font-size:13px; }
   a { color:inherit; }
+  .grok { grid-column: 1 / -1; }
+  .grok h2 { margin:0; font-size:17px; }
+  #grokfixed { min-height:220px; margin-top:8px; }
 </style>
 </head>
 <body>
@@ -76,9 +79,24 @@
     <ul class="issues" id="issues"></ul>
     <div id="preview" hidden></div>
   </section>
+  <section class="card grok">
+    <h2>Grok으로 고치기 <span class="ex">Fix with Grok</span></h2>
+    <p class="ex">지적된 부분만 고치도록 Grok에 검사 결과와 원고를 보내고, 돌아온 수정안을 다시 검사해 점수 변화를 보여줘요. 사실, 숫자, 가게 이름은 바꾸지 말라고 지시해요.
+    키는 이 브라우저에만 저장되고 xAI API(api.x.ai)로만 전송돼요.</p>
+    <div class="row">
+      <div><label for="xaikey">xAI API key</label><input id="xaikey" type="password" placeholder="xai-..." autocomplete="off"></div>
+      <div style="max-width:200px"><label for="model">모델</label><input id="model" value="grok-4.7"></div>
+    </div>
+    <div class="btns"><button class="primary" id="grokbtn">Grok 수정안 받기</button><span id="grokstatus" class="ex" style="align-self:center"></span></div>
+    <div id="grokout" hidden>
+      <div class="score" style="margin-top:12px"><b id="grokscore"></b><span class="ex" id="grokdelta"></span></div>
+      <textarea id="grokfixed" readonly></textarea>
+      <div class="btns"><button id="grokapply">수정안을 본문에 넣기</button></div>
+    </div>
+  </section>
 </main>
 <footer>
-  MIT License · <a href="https://github.com/as918522-hue/hangul-post-lint">GitHub</a> · CLI와 Grok 수정안 기능은 저장소 README를 보세요.
+  MIT License · <a href="https://github.com/as918522-hue/hangul-post-lint">GitHub</a> · CLI 사용법은 저장소 README를 보세요.
 </footer>
 <script src="lint.js"></script>
 <script>
@@ -145,6 +163,38 @@
   });
   $('run').addEventListener('click', run);
   $('sample').addEventListener('click', function () { $('title').value = SAMPLE_TITLE; $('keyword').value = SAMPLE_KW; $('body').value = SAMPLE; run(); });
+  var keyBox = $('xaikey');
+  try { keyBox.value = localStorage.getItem('hpl_xai_key') || ''; } catch (e) {}
+  $('grokbtn').addEventListener('click', function () {
+    var key = keyBox.value.trim();
+    var text = $('body').value.replace(/\r\n?/g, '\n');
+    if (!key) { $('grokstatus').textContent = 'xAI API key를 넣어 주세요 (console.x.ai).'; return; }
+    if (!text.trim()) { $('grokstatus').textContent = '본문이 비어 있어요.'; return; }
+    try { localStorage.setItem('hpl_xai_key', key); } catch (e) {}
+    var opts = { keyword: $('keyword').value.trim(), title: $('title').value.trim() };
+    var before = HangulPostLint.lint(text, opts);
+    if (!before.issues.length) { $('grokstatus').textContent = '고칠 곳이 없어요.'; return; }
+    $('grokstatus').textContent = 'Grok이 고치는 중...';
+    $('grokbtn').disabled = true;
+    fetch(HangulPostLint.GROK_API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+      body: JSON.stringify(HangulPostLint.buildGrokRequest(text, before, $('model').value.trim()))
+    }).then(function (r) {
+      return r.json().then(function (d) { if (!r.ok) throw new Error((d && (d.error || d.message)) || ('HTTP ' + r.status)); return d; });
+    }).then(function (d) {
+      var fixed = d.choices[0].message.content.trim();
+      var after = HangulPostLint.lint(fixed, opts);
+      $('grokfixed').value = fixed;
+      $('grokscore').textContent = before.score + ' → ' + after.score;
+      $('grokdelta').textContent = '지적 ' + before.issues.length + '개 → ' + after.issues.length + '개';
+      $('grokout').hidden = false;
+      $('grokstatus').textContent = '';
+    }).catch(function (e) {
+      $('grokstatus').textContent = '오류: ' + e.message;
+    }).then(function () { $('grokbtn').disabled = false; });
+  });
+  $('grokapply').addEventListener('click', function () { $('body').value = $('grokfixed').value; run(); });
   $('export').addEventListener('click', function () {
     if (!last) run();
     navigator.clipboard.writeText(JSON.stringify(last, null, 2)).then(function () { $('export').textContent = '복사됨'; setTimeout(function () { $('export').textContent = '결과 JSON 복사'; }, 1200); });

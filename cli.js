@@ -9,7 +9,7 @@
  */
 'use strict';
 const fs = require('fs');
-const { lint } = require('./lint');
+const { lint, buildGrokRequest, GROK_API_URL } = require('./lint');
 
 function parseArgs(argv) {
   const args = { _: [] };
@@ -41,23 +41,10 @@ function printReport(file, result) {
 async function grokRewrite(text, result, model) {
   const key = process.env.XAI_API_KEY;
   if (!key) throw new Error('XAI_API_KEY 환경 변수가 없어요. https://console.x.ai 에서 키를 만든 뒤 설정하세요.');
-  const flagged = result.issues
-    .filter((i) => i.index >= 0)
-    .map((i) => ({ rule: i.rule, message: i.message, excerpt: i.excerpt }));
-  const res = await fetch('https://api.x.ai/v1/chat/completions', {
+  const res = await fetch(GROK_API_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-    body: JSON.stringify({
-      model,
-      messages: [
-        {
-          role: 'system',
-          content:
-            'You edit Korean blog posts. Fix ONLY the problems listed by the linter. Keep facts, numbers, names and the author\'s voice. Do not add new claims. Return the full corrected post in Korean, nothing else.'
-        },
-        { role: 'user', content: `Linter findings (JSON):\n${JSON.stringify(flagged, null, 2)}\n\nPost:\n${text}` }
-      ]
-    })
+    body: JSON.stringify(buildGrokRequest(text, result, model))
   });
   if (!res.ok) throw new Error(`xAI API ${res.status}: ${await res.text()}`);
   const data = await res.json();

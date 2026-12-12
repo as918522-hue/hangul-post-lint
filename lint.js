@@ -246,5 +246,33 @@
     };
   }
 
-  return { lint: lint, DEFAULTS: DEFAULTS, splitSentences: splitSentences, splitParagraphs: splitParagraphs };
+  // Build an xAI chat-completions request that asks Grok to fix ONLY the flagged problems.
+  // Shared by the web demo and the CLI so both send the same instructions.
+  var GROK_SYSTEM_PROMPT =
+    'You edit Korean blog posts. Fix ONLY the problems listed by the linter. ' +
+    'Keep every fact, number, name, price and the author\'s voice. Do not add new claims, superlatives or emojis. ' +
+    'Replace unsupported absolute claims (e.g. 최고, 1위, 무조건) with concrete, modest wording. ' +
+    'Keep the paragraph/line structure. Return only the full corrected post in Korean.';
+
+  function buildGrokRequest(text, result, model) {
+    var findings = result.issues.map(function (i) {
+      return { rule: i.rule, severity: i.severity, message: i.message, excerpt: i.excerpt };
+    });
+    return {
+      model: model || 'grok-4.7',
+      messages: [
+        { role: 'system', content: GROK_SYSTEM_PROMPT },
+        { role: 'user', content: 'Linter findings (JSON):\n' + JSON.stringify(findings, null, 2) + '\n\nPost:\n' + text }
+      ]
+    };
+  }
+
+  return {
+    lint: lint,
+    DEFAULTS: DEFAULTS,
+    splitSentences: splitSentences,
+    splitParagraphs: splitParagraphs,
+    buildGrokRequest: buildGrokRequest,
+    GROK_API_URL: 'https://api.x.ai/v1/chat/completions'
+  };
 });

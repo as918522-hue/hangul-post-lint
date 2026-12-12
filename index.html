@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hangul-post-lint · 블로그 원고 발행 전 검사</title>
+<meta name="description" content="Pre-publish linter for Korean blog posts: overused endings, repeated phrases, risky ad wording, keyword placement. Runs fully in your browser.">
+<style>
+  :root { --bg:#f7f7f5; --card:#fff; --ink:#1d1d1f; --muted:#6b6b70; --line:#e4e4e0; --err:#d93025; --warn:#e37400; --info:#1a73e8; --ok:#188038; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; background:var(--bg); color:var(--ink); line-height:1.55; }
+  header { padding:28px 20px 8px; max-width:1180px; margin:0 auto; }
+  header h1 { margin:0; font-size:22px; }
+  header p { margin:4px 0 0; color:var(--muted); font-size:14px; }
+  main { max-width:1180px; margin:0 auto; padding:12px 20px 40px; display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
+  input, textarea { width:100%; font:inherit; font-size:15px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  textarea { min-height:360px; resize:vertical; }
+  .row { display:flex; gap:10px; }
+  .row > div { flex:1; }
+  .btns { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+  button { font:inherit; font-size:14px; padding:9px 14px; border-radius:8px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+  button.primary { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .score { display:flex; align-items:baseline; gap:10px; }
+  .score b { font-size:40px; }
+  .stats { display:grid; grid-template-columns: repeat(4, 1fr); gap:8px; margin:12px 0; }
+  .stat { background:var(--bg); border-radius:8px; padding:8px 10px; font-size:13px; color:var(--muted); }
+  .stat b { display:block; font-size:18px; color:var(--ink); }
+  ul.issues { list-style:none; padding:0; margin:8px 0 0; }
+  ul.issues li { border-left:3px solid var(--line); padding:6px 10px; margin:6px 0; font-size:14px; background:var(--bg); border-radius:0 6px 6px 0; cursor:pointer; }
+  li.error { border-color:var(--err) !important; } li.warn { border-color:var(--warn) !important; } li.info { border-color:var(--info) !important; }
+  .ex { color:var(--muted); font-size:13px; }
+  .tag { font-size:11px; font-weight:600; text-transform:uppercase; margin-right:6px; }
+  .tag.error { color:var(--err); } .tag.warn { color:var(--warn); } .tag.info { color:var(--info); }
+  #preview { white-space:pre-wrap; font-size:15px; margin-top:12px; padding:12px; border:1px solid var(--line); border-radius:8px; max-height:420px; overflow:auto; }
+  mark { border-radius:3px; padding:0 1px; }
+  mark.error { background:#fad2cf; } mark.warn { background:#feefc3; } mark.info { background:#d2e3fc; }
+  mark.flash { outline:2px solid var(--ink); }
+  .kw { font-size:14px; margin-top:8px; }
+  .good { color:var(--ok); }
+  footer { max-width:1180px; margin:0 auto; padding:0 20px 30px; color:var(--muted); font-size:13px; }
+  a { color:inherit; }
+</style>
+</head>
+<body>
+<header>
+  <h1>hangul-post-lint</h1>
+  <p>한국어 블로그 원고를 발행 전에 검사해요. 말투 반복, 같은 구절 반복, 광고 위험 표현, 키워드 위치를 잡아내요. 글은 브라우저 밖으로 나가지 않아요.<br>
+  Pre-publish linter for Korean blog posts. Everything runs locally in your browser.</p>
+</header>
+<main>
+  <section class="card">
+    <div class="row">
+      <div><label for="title">제목</label><input id="title" placeholder="예: 성수 카페 추천, 창가 자리 넓은 곳"></div>
+      <div><label for="keyword">대표 키워드</label><input id="keyword" placeholder="예: 성수 카페"></div>
+    </div>
+    <label for="body">본문</label>
+    <textarea id="body" placeholder="원고를 붙여 넣으세요."></textarea>
+    <div class="btns">
+      <button class="primary" id="run">검사하기</button>
+      <button id="sample">예시 원고 넣기</button>
+      <button id="export">결과 JSON 복사</button>
+    </div>
+  </section>
+  <section class="card" id="result">
+    <div class="score"><b id="score">-</b><span id="verdict" class="ex">원고를 넣고 검사하기를 누르세요.</span></div>
+    <div class="stats">
+      <div class="stat">글자(공백 제외)<b id="s-chars">-</b></div>
+      <div class="stat">문단<b id="s-paras">-</b></div>
+      <div class="stat">문장<b id="s-sents">-</b></div>
+      <div class="stat">지적<b id="s-issues">-</b></div>
+    </div>
+    <div class="kw" id="kw"></div>
+    <ul class="issues" id="issues"></ul>
+    <div id="preview" hidden></div>
+  </section>
+</main>
+<footer>
+  MIT License · <a href="https://github.com/as918522-hue/hangul-post-lint">GitHub</a> · CLI와 Grok 수정안 기능은 저장소 README를 보세요.
+</footer>
+<script src="lint.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var last = null;
+  var SAMPLE_TITLE = '주말 나들이 기록';
+  var SAMPLE_KW = '성수 카페';
+  var SAMPLE = [
+    '오늘은 주말에 다녀온 곳을 소개해요.',
+    '성수 카페 중에서 창가 자리가 넓은 곳이에요. 분위기가 정말 좋네요. 커피도 정말 맛있네요.',
+    '이번 디저트 세트 구성의 구성이 알차서 정말 만족했어요. 직원분들도 친절하더라고요. 가격도 괜찮더라고요.',
+    '주차 공간이 넉넉한 편이라 차를 가져가도 편해요. 주차 공간이 넉넉한 덕분에 오래 머물렀어요.',
+    '동네 최고 카페라고 자신 있게 말할 수 있어요. 재방문 무조건 할 거예요. 정말 정말 추천해요!'
+  ].join('\n');
+
+  function escapeHtml(s) { return s.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  function renderPreview(text, issues) {
+    var spans = issues.filter(function (i) { return i.index >= 0; })
+      .map(function (i, n) { return { s: i.index, e: i.index + i.length, sev: i.severity, id: n }; })
+      .sort(function (a, b) { return a.s - b.s || b.e - a.e; });
+    var out = '', pos = 0;
+    spans.forEach(function (sp) {
+      if (sp.s < pos) return; // skip overlaps
+      out += escapeHtml(text.slice(pos, sp.s));
+      out += '<mark class="' + sp.sev + '" data-at="' + sp.s + '">' + escapeHtml(text.slice(sp.s, sp.e)) + '</mark>';
+      pos = sp.e;
+    });
+    out += escapeHtml(text.slice(pos));
+    $('preview').innerHTML = out;
+    $('preview').hidden = false;
+  }
+
+  function run() {
+    var text = $('body').value.replace(/\r\n?/g, '\n');
+    var r = HangulPostLint.lint(text, { keyword: $('keyword').value.trim(), title: $('title').value.trim() });
+    last = r;
+    $('score').textContent = r.score;
+    $('verdict').textContent = r.score >= 90 ? '발행해도 좋아요' : r.score >= 70 ? '몇 군데만 손보면 돼요' : '고칠 곳이 많아요';
+    $('verdict').className = r.score >= 90 ? 'good' : 'ex';
+    $('s-chars').textContent = r.stats.charsNoSpace.toLocaleString();
+    $('s-paras').textContent = r.stats.paragraphs;
+    $('s-sents').textContent = r.stats.sentences;
+    $('s-issues').textContent = r.issues.length;
+    if (r.keyword) {
+      var k = r.keyword;
+      $('kw').innerHTML = '키워드 <b>' + escapeHtml(k.keyword) + '</b>: ' + k.count + '회 · 1,000자당 ' + k.per1000Chars + '회 · 제목 ' +
+        (k.inTitle === null ? '-' : k.inTitle ? 'O' : 'X') + ' · 첫 문단 ' + (k.inFirstParagraph ? 'O' : 'X');
+    } else $('kw').textContent = '';
+    var labels = { error: '오류', warn: '주의', info: '참고' };
+    $('issues').innerHTML = r.issues.map(function (i) {
+      return '<li class="' + i.severity + '" data-at="' + i.index + '"><span class="tag ' + i.severity + '">' + labels[i.severity] + '</span>' +
+        escapeHtml(i.message) + (i.excerpt ? '<div class="ex">' + escapeHtml(i.excerpt) + '</div>' : '') + '</li>';
+    }).join('') || '<li class="info">지적할 곳이 없어요.</li>';
+    renderPreview(text, r.issues);
+  }
+
+  $('issues').addEventListener('click', function (e) {
+    var li = e.target.closest('li'); if (!li) return;
+    var m = $('preview').querySelector('mark[data-at="' + li.dataset.at + '"]'); if (!m) return;
+    document.querySelectorAll('mark.flash').forEach(function (x) { x.classList.remove('flash'); });
+    m.classList.add('flash'); m.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  });
+  $('run').addEventListener('click', run);
+  $('sample').addEventListener('click', function () { $('title').value = SAMPLE_TITLE; $('keyword').value = SAMPLE_KW; $('body').value = SAMPLE; run(); });
+  $('export').addEventListener('click', function () {
+    if (!last) run();
+    navigator.clipboard.writeText(JSON.stringify(last, null, 2)).then(function () { $('export').textContent = '복사됨'; setTimeout(function () { $('export').textContent = '결과 JSON 복사'; }, 1200); });
+  });
+})();
+</script>
+</body>
+</html>

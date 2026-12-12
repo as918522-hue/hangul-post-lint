@@ -2,7 +2,7 @@
 /*
  * hangul-post-lint CLI
  *
- *   node cli.js post.txt [--keyword 키워드] [--title "제목"] [--json] [--fail-under 70]
+ *   node cli.js post.txt [--keyword 키워드] [--title "제목"] [--lang en] [--json] [--fail-under 70]
  *   node cli.js post.txt --grok            # ask Grok to rewrite only the flagged sentences
  *
  * --grok needs XAI_API_KEY in the environment. Model defaults to grok-4.7 (override with --model).
@@ -24,15 +24,21 @@ function parseArgs(argv) {
 
 const ICON = { error: 'x', warn: '!', info: '-' };
 
-function printReport(file, result) {
+function printReport(file, result, lang) {
   const s = result.stats;
+  const en = lang === 'en';
+  const yn = (v) => (v === null ? '?' : v ? 'O' : 'X');
   console.log(`\n${file}`);
-  console.log(`  ${s.charsNoSpace}자(공백 제외) / ${s.paragraphs}문단 / ${s.sentences}문장 / 점수 ${result.score}`);
+  console.log(en
+    ? `  ${s.charsNoSpace} chars (no spaces) / ${s.paragraphs} paragraphs / ${s.sentences} sentences / score ${result.score}`
+    : `  ${s.charsNoSpace}자(공백 제외) / ${s.paragraphs}문단 / ${s.sentences}문장 / 점수 ${result.score}`);
   if (result.keyword) {
     const k = result.keyword;
-    console.log(`  키워드 "${k.keyword}": ${k.count}회, 1,000자당 ${k.per1000Chars}회, 제목 ${k.inTitle === null ? '?' : k.inTitle ? 'O' : 'X'}, 첫 문단 ${k.inFirstParagraph ? 'O' : 'X'}`);
+    console.log(en
+      ? `  keyword "${k.keyword}": ${k.count}x, ${k.per1000Chars} per 1,000 chars, in title ${yn(k.inTitle)}, in first paragraph ${yn(k.inFirstParagraph)}`
+      : `  키워드 "${k.keyword}": ${k.count}회, 1,000자당 ${k.per1000Chars}회, 제목 ${yn(k.inTitle)}, 첫 문단 ${yn(k.inFirstParagraph)}`);
   }
-  if (!result.issues.length) { console.log('  문제 없음'); return; }
+  if (!result.issues.length) { console.log(en ? '  no issues' : '  문제 없음'); return; }
   for (const it of result.issues) {
     console.log(`  [${ICON[it.severity]}] ${it.rule}: ${it.message}${it.excerpt ? `\n      ${it.excerpt}` : ''}`);
   }
@@ -60,14 +66,15 @@ async function main() {
   let worst = 100;
   for (const file of args._) {
     const text = fs.readFileSync(file, 'utf8');
-    const result = lint(text, { keyword: args.keyword, title: args.title });
+    const opts = { keyword: args.keyword, title: args.title, lang: args.lang };
+    const result = lint(text, opts);
     worst = Math.min(worst, result.score);
     if (args.json) console.log(JSON.stringify({ file, ...result }, null, 2));
-    else printReport(file, result);
+    else printReport(file, result, args.lang);
     if (args.grok && result.issues.length) {
       const fixed = await grokRewrite(text, result, args.model || 'grok-4.7');
       console.log('\n--- Grok 수정안 ---\n' + fixed);
-      const after = lint(fixed, { keyword: args.keyword, title: args.title });
+      const after = lint(fixed, opts);
       console.log(`\n수정 후 점수: ${result.score} -> ${after.score} (남은 지적 ${after.issues.length}개)`);
     }
   }

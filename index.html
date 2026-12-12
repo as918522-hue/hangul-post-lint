@@ -3,26 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>hangul-post-lint · 블로그 원고 발행 전 검사</title>
-<meta name="description" content="Pre-publish linter for Korean blog posts: overused endings, repeated phrases, risky ad wording, keyword placement. Runs fully in your browser.">
+<title>hangul-post-lint · Korean blog post linter + Fix with Grok</title>
+<meta name="description" content="Pre-publish linter for Korean blog posts: overused endings, repeated phrases, risky ad wording, keyword placement. Fix flagged lines with Grok.">
 <style>
   :root { --bg:#f7f7f5; --card:#fff; --ink:#1d1d1f; --muted:#6b6b70; --line:#e4e4e0; --err:#d93025; --warn:#e37400; --info:#1a73e8; --ok:#188038; }
   * { box-sizing: border-box; }
   body { margin:0; font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; background:var(--bg); color:var(--ink); line-height:1.55; }
-  header { padding:28px 20px 8px; max-width:1180px; margin:0 auto; }
+  header { padding:28px 20px 8px; max-width:1180px; margin:0 auto; display:flex; justify-content:space-between; gap:16px; align-items:flex-start; }
   header h1 { margin:0; font-size:22px; }
   header p { margin:4px 0 0; color:var(--muted); font-size:14px; }
+  .lang { display:flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; flex-shrink:0; }
+  .lang button { border:0; border-radius:0; padding:7px 12px; }
+  .lang button.on { background:var(--ink); color:#fff; }
   main { max-width:1180px; margin:0 auto; padding:12px 20px 40px; display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
-  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } header { flex-direction:column; } }
   .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
   label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
   input, textarea { width:100%; font:inherit; font-size:15px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:#fff; }
   textarea { min-height:360px; resize:vertical; }
   .row { display:flex; gap:10px; }
   .row > div { flex:1; }
-  .btns { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+  .btns { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; align-items:center; }
   button { font:inherit; font-size:14px; padding:9px 14px; border-radius:8px; border:1px solid var(--line); background:#fff; cursor:pointer; }
   button.primary { background:var(--ink); color:#fff; border-color:var(--ink); }
+  button:disabled { opacity:.5; cursor:default; }
   .score { display:flex; align-items:baseline; gap:10px; }
   .score b { font-size:40px; }
   .stats { display:grid; grid-template-columns: repeat(4, 1fr); gap:8px; margin:12px 0; }
@@ -40,71 +44,118 @@
   mark.flash { outline:2px solid var(--ink); }
   .kw { font-size:14px; margin-top:8px; }
   .good { color:var(--ok); }
-  footer { max-width:1180px; margin:0 auto; padding:0 20px 30px; color:var(--muted); font-size:13px; }
-  a { color:inherit; }
   .grok { grid-column: 1 / -1; }
   .grok h2 { margin:0; font-size:17px; }
+  .flow { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 4px; font-size:13px; }
+  .flow span { background:var(--bg); border-radius:999px; padding:4px 10px; }
   #grokfixed { min-height:220px; margin-top:8px; }
+  pre#reqpreview { background:#1d1d1f; color:#e8e8e8; padding:12px; border-radius:8px; font-size:12px; max-height:320px; overflow:auto; white-space:pre-wrap; }
+  footer { max-width:1180px; margin:0 auto; padding:0 20px 30px; color:var(--muted); font-size:13px; }
+  a { color:inherit; }
 </style>
 </head>
 <body>
 <header>
-  <h1>hangul-post-lint</h1>
-  <p>한국어 블로그 원고를 발행 전에 검사해요. 말투 반복, 같은 구절 반복, 광고 위험 표현, 키워드 위치를 잡아내요. 글은 브라우저 밖으로 나가지 않아요.<br>
-  Pre-publish linter for Korean blog posts. Everything runs locally in your browser.</p>
+  <div>
+    <h1>hangul-post-lint</h1>
+    <p id="t-sub"></p>
+  </div>
+  <div class="lang"><button id="lang-ko" class="on">한국어</button><button id="lang-en">English</button></div>
 </header>
 <main>
   <section class="card">
     <div class="row">
-      <div><label for="title">제목</label><input id="title" placeholder="예: 성수 카페 추천, 창가 자리 넓은 곳"></div>
-      <div><label for="keyword">대표 키워드</label><input id="keyword" placeholder="예: 성수 카페"></div>
+      <div><label for="title" id="t-title"></label><input id="title"></div>
+      <div><label for="keyword" id="t-kw"></label><input id="keyword"></div>
     </div>
-    <label for="body">본문</label>
-    <textarea id="body" placeholder="원고를 붙여 넣으세요."></textarea>
+    <label for="body" id="t-body"></label>
+    <textarea id="body"></textarea>
     <div class="btns">
-      <button class="primary" id="run">검사하기</button>
-      <button id="sample">예시 원고 넣기</button>
-      <button id="export">결과 JSON 복사</button>
+      <button class="primary" id="run"></button>
+      <button id="sample"></button>
+      <button id="export"></button>
     </div>
   </section>
   <section class="card" id="result">
-    <div class="score"><b id="score">-</b><span id="verdict" class="ex">원고를 넣고 검사하기를 누르세요.</span></div>
+    <div class="score"><b id="score">-</b><span id="verdict" class="ex"></span></div>
     <div class="stats">
-      <div class="stat">글자(공백 제외)<b id="s-chars">-</b></div>
-      <div class="stat">문단<b id="s-paras">-</b></div>
-      <div class="stat">문장<b id="s-sents">-</b></div>
-      <div class="stat">지적<b id="s-issues">-</b></div>
+      <div class="stat"><span id="t-chars"></span><b id="s-chars">-</b></div>
+      <div class="stat"><span id="t-paras"></span><b id="s-paras">-</b></div>
+      <div class="stat"><span id="t-sents"></span><b id="s-sents">-</b></div>
+      <div class="stat"><span id="t-issues"></span><b id="s-issues">-</b></div>
     </div>
     <div class="kw" id="kw"></div>
     <ul class="issues" id="issues"></ul>
     <div id="preview" hidden></div>
   </section>
   <section class="card grok">
-    <h2>Grok으로 고치기 <span class="ex">Fix with Grok</span></h2>
-    <p class="ex">지적된 부분만 고치도록 Grok에 검사 결과와 원고를 보내고, 돌아온 수정안을 다시 검사해 점수 변화를 보여줘요. 사실, 숫자, 가게 이름은 바꾸지 말라고 지시해요.
-    키는 이 브라우저에만 저장되고 xAI API(api.x.ai)로만 전송돼요.</p>
+    <h2 id="t-grok"></h2>
+    <div class="flow" id="t-flow"></div>
+    <p class="ex" id="t-grokdesc"></p>
     <div class="row">
       <div><label for="xaikey">xAI API key</label><input id="xaikey" type="password" placeholder="xai-..." autocomplete="off"></div>
-      <div style="max-width:200px"><label for="model">모델</label><input id="model" value="grok-4.7"></div>
+      <div style="max-width:200px"><label for="model" id="t-model"></label><input id="model" value="grok-4.7"></div>
     </div>
-    <div class="btns"><button class="primary" id="grokbtn">Grok 수정안 받기</button><span id="grokstatus" class="ex" style="align-self:center"></span></div>
+    <div class="btns">
+      <button class="primary" id="grokbtn"></button>
+      <button id="reqbtn"></button>
+      <span id="grokstatus" class="ex"></span>
+    </div>
+    <pre id="reqpreview" hidden></pre>
     <div id="grokout" hidden>
       <div class="score" style="margin-top:12px"><b id="grokscore"></b><span class="ex" id="grokdelta"></span></div>
       <textarea id="grokfixed" readonly></textarea>
-      <div class="btns"><button id="grokapply">수정안을 본문에 넣기</button></div>
+      <div class="btns"><button id="grokapply"></button></div>
     </div>
   </section>
 </main>
 <footer>
-  MIT License · <a href="https://github.com/as918522-hue/hangul-post-lint">GitHub</a> · CLI 사용법은 저장소 README를 보세요.
+  MIT License · <a href="https://github.com/as918522-hue/hangul-post-lint">GitHub</a> · <span id="t-foot"></span>
 </footer>
 <script src="lint.js"></script>
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
+  var lang = 'ko';
   var last = null;
-  var SAMPLE_TITLE = '주말 나들이 기록';
-  var SAMPLE_KW = '성수 카페';
+
+  var T = {
+    ko: {
+      sub: '한국어 블로그 원고를 발행 전에 검사해요. 말투 반복, 같은 구절 반복, 광고 위험 표현, 키워드 위치를 잡아내고, Grok이 지적된 부분만 고쳐요. 검사는 브라우저 안에서만 돌아가요.',
+      title: '제목', kw: '대표 키워드', body: '본문', titlePh: '예: 성수 카페 추천, 창가 자리 넓은 곳', kwPh: '예: 성수 카페', bodyPh: '원고를 붙여 넣으세요.',
+      run: '검사하기', sample: '예시 원고 넣기', export: '결과 JSON 복사', copied: '복사됨',
+      idle: '원고를 넣고 검사하기를 누르세요.', v90: '발행해도 좋아요', v70: '몇 군데만 손보면 돼요', vlow: '고칠 곳이 많아요',
+      chars: '글자(공백 제외)', paras: '문단', sents: '문장', issues: '지적', none: '지적할 곳이 없어요.',
+      sev: { error: '오류', warn: '주의', info: '참고' },
+      kwline: function (k) { return '키워드 <b>' + k.keyword + '</b>: ' + k.count + '회 · 1,000자당 ' + k.per1000Chars + '회 · 제목 ' + yn(k.inTitle) + ' · 첫 문단 ' + yn(k.inFirstParagraph); },
+      grok: 'Grok으로 고치기', flow: ['1. 규칙으로 문제 위치 찾기', '2. Grok이 지적된 부분만 수정', '3. 수정안을 다시 검사해 점수 비교'],
+      grokdesc: '사실, 숫자, 이름은 바꾸지 말고 새 주장을 더하지 말라고 지시해요. 키는 이 브라우저에만 저장되고 xAI API(api.x.ai)로만 전송돼요. 키 없이도 "보낼 요청 보기"로 Grok에 무엇을 보내는지 확인할 수 있어요.',
+      model: '모델', grokbtn: 'Grok 수정안 받기', reqbtn: '보낼 요청 보기', apply: '수정안을 본문에 넣기',
+      needKey: 'xAI API key를 넣어 주세요 (console.x.ai).', empty: '본문이 비어 있어요.', clean: '고칠 곳이 없어요.', working: 'Grok이 고치는 중...', err: '오류: ',
+      delta: function (a, b) { return '지적 ' + a + '개 → ' + b + '개'; },
+      foot: 'CLI, CI 연동, 규칙 목록은 README를 보세요.',
+      sampleTitle: '주말 나들이 기록', sampleKw: '성수 카페'
+    },
+    en: {
+      sub: 'Pre-publish linter for Korean blog posts. Rules find filler endings, repeated phrases, risky ad claims and keyword placement; Grok then fixes only the flagged lines. Linting runs entirely in your browser.',
+      title: 'Title', kw: 'Target keyword', body: 'Post body (Korean)', titlePh: 'e.g. 성수 카페 추천', kwPh: 'e.g. 성수 카페', bodyPh: 'Paste a Korean draft here.',
+      run: 'Lint', sample: 'Load sample post', export: 'Copy JSON result', copied: 'Copied',
+      idle: 'Paste a draft and press Lint.', v90: 'Ready to publish', v70: 'A few fixes needed', vlow: 'Needs work',
+      chars: 'Chars (no spaces)', paras: 'Paragraphs', sents: 'Sentences', issues: 'Issues', none: 'No issues found.',
+      sev: { error: 'error', warn: 'warn', info: 'info' },
+      kwline: function (k) { return 'Keyword <b>' + k.keyword + '</b>: ' + k.count + 'x · ' + k.per1000Chars + ' per 1,000 chars · in title ' + yn(k.inTitle) + ' · in first paragraph ' + yn(k.inFirstParagraph); },
+      grok: 'Fix with Grok', flow: ['1. Rules locate each problem', '2. Grok rewrites only flagged lines', '3. Re-lint the rewrite and compare scores'],
+      grokdesc: 'Grok is told to keep every fact, number and name and to add no new claims. Your key stays in this browser and is sent only to the xAI API (api.x.ai). Without a key, use "Show request" to see exactly what would be sent to Grok.',
+      model: 'Model', grokbtn: 'Get Grok rewrite', reqbtn: 'Show request', apply: 'Use rewrite as body',
+      needKey: 'Enter an xAI API key (console.x.ai).', empty: 'The body is empty.', clean: 'Nothing to fix.', working: 'Grok is rewriting...', err: 'Error: ',
+      delta: function (a, b) { return 'issues ' + a + ' → ' + b; },
+      foot: 'See the README for the CLI, CI usage and the full rule list.',
+      sampleTitle: '주말 나들이 기록', sampleKw: '성수 카페'
+    }
+  };
+  function yn(v) { return v === null ? '-' : v ? 'O' : 'X'; }
+  function t() { return T[lang]; }
+
   var SAMPLE = [
     '오늘은 주말에 다녀온 곳을 소개해요.',
     '성수 카페 중에서 창가 자리가 넓은 곳이에요. 분위기가 정말 좋네요. 커피도 정말 맛있네요.',
@@ -113,15 +164,35 @@
     '동네 최고 카페라고 자신 있게 말할 수 있어요. 재방문 무조건 할 거예요. 정말 정말 추천해요!'
   ].join('\n');
 
-  function escapeHtml(s) { return s.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function escapeHtml(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  function applyLang() {
+    var L = t();
+    document.documentElement.lang = lang;
+    $('lang-ko').className = lang === 'ko' ? 'on' : '';
+    $('lang-en').className = lang === 'en' ? 'on' : '';
+    $('t-sub').textContent = L.sub;
+    $('t-title').textContent = L.title; $('t-kw').textContent = L.kw; $('t-body').textContent = L.body;
+    $('title').placeholder = L.titlePh; $('keyword').placeholder = L.kwPh; $('body').placeholder = L.bodyPh;
+    $('run').textContent = L.run; $('sample').textContent = L.sample; $('export').textContent = L.export;
+    $('t-chars').textContent = L.chars; $('t-paras').textContent = L.paras; $('t-sents').textContent = L.sents; $('t-issues').textContent = L.issues;
+    $('t-grok').textContent = L.grok;
+    $('t-flow').innerHTML = L.flow.map(function (f) { return '<span>' + escapeHtml(f) + '</span>'; }).join('');
+    $('t-grokdesc').textContent = L.grokdesc; $('t-model').textContent = L.model;
+    $('grokbtn').textContent = L.grokbtn; $('reqbtn').textContent = L.reqbtn; $('grokapply').textContent = L.apply;
+    $('t-foot').textContent = L.foot;
+    if (last) run(); else $('verdict').textContent = L.idle;
+  }
+
+  function opts() { return { keyword: $('keyword').value.trim(), title: $('title').value.trim(), lang: lang }; }
 
   function renderPreview(text, issues) {
     var spans = issues.filter(function (i) { return i.index >= 0; })
-      .map(function (i, n) { return { s: i.index, e: i.index + i.length, sev: i.severity, id: n }; })
+      .map(function (i) { return { s: i.index, e: i.index + i.length, sev: i.severity }; })
       .sort(function (a, b) { return a.s - b.s || b.e - a.e; });
     var out = '', pos = 0;
     spans.forEach(function (sp) {
-      if (sp.s < pos) return; // skip overlaps
+      if (sp.s < pos) return;
       out += escapeHtml(text.slice(pos, sp.s));
       out += '<mark class="' + sp.sev + '" data-at="' + sp.s + '">' + escapeHtml(text.slice(sp.s, sp.e)) + '</mark>';
       pos = sp.e;
@@ -132,26 +203,22 @@
   }
 
   function run() {
+    var L = t();
     var text = $('body').value.replace(/\r\n?/g, '\n');
-    var r = HangulPostLint.lint(text, { keyword: $('keyword').value.trim(), title: $('title').value.trim() });
+    var r = HangulPostLint.lint(text, opts());
     last = r;
     $('score').textContent = r.score;
-    $('verdict').textContent = r.score >= 90 ? '발행해도 좋아요' : r.score >= 70 ? '몇 군데만 손보면 돼요' : '고칠 곳이 많아요';
+    $('verdict').textContent = r.score >= 90 ? L.v90 : r.score >= 70 ? L.v70 : L.vlow;
     $('verdict').className = r.score >= 90 ? 'good' : 'ex';
     $('s-chars').textContent = r.stats.charsNoSpace.toLocaleString();
     $('s-paras').textContent = r.stats.paragraphs;
     $('s-sents').textContent = r.stats.sentences;
     $('s-issues').textContent = r.issues.length;
-    if (r.keyword) {
-      var k = r.keyword;
-      $('kw').innerHTML = '키워드 <b>' + escapeHtml(k.keyword) + '</b>: ' + k.count + '회 · 1,000자당 ' + k.per1000Chars + '회 · 제목 ' +
-        (k.inTitle === null ? '-' : k.inTitle ? 'O' : 'X') + ' · 첫 문단 ' + (k.inFirstParagraph ? 'O' : 'X');
-    } else $('kw').textContent = '';
-    var labels = { error: '오류', warn: '주의', info: '참고' };
+    $('kw').innerHTML = r.keyword ? L.kwline({ keyword: escapeHtml(r.keyword.keyword), count: r.keyword.count, per1000Chars: r.keyword.per1000Chars, inTitle: r.keyword.inTitle, inFirstParagraph: r.keyword.inFirstParagraph }) : '';
     $('issues').innerHTML = r.issues.map(function (i) {
-      return '<li class="' + i.severity + '" data-at="' + i.index + '"><span class="tag ' + i.severity + '">' + labels[i.severity] + '</span>' +
+      return '<li class="' + i.severity + '" data-at="' + i.index + '"><span class="tag ' + i.severity + '">' + L.sev[i.severity] + '</span>' +
         escapeHtml(i.message) + (i.excerpt ? '<div class="ex">' + escapeHtml(i.excerpt) + '</div>' : '') + '</li>';
-    }).join('') || '<li class="info">지적할 곳이 없어요.</li>';
+    }).join('') || '<li class="info">' + L.none + '</li>';
     renderPreview(text, r.issues);
   }
 
@@ -162,43 +229,61 @@
     m.classList.add('flash'); m.scrollIntoView({ block: 'center', behavior: 'smooth' });
   });
   $('run').addEventListener('click', run);
-  $('sample').addEventListener('click', function () { $('title').value = SAMPLE_TITLE; $('keyword').value = SAMPLE_KW; $('body').value = SAMPLE; run(); });
+  $('sample').addEventListener('click', function () { $('title').value = t().sampleTitle; $('keyword').value = t().sampleKw; $('body').value = SAMPLE; run(); });
+  $('export').addEventListener('click', function () {
+    if (!last) run();
+    navigator.clipboard.writeText(JSON.stringify(last, null, 2)).then(function () { $('export').textContent = t().copied; setTimeout(function () { $('export').textContent = t().export; }, 1200); });
+  });
+  $('lang-ko').addEventListener('click', function () { lang = 'ko'; applyLang(); });
+  $('lang-en').addEventListener('click', function () { lang = 'en'; applyLang(); });
+
+  // ---- Fix with Grok ----
   var keyBox = $('xaikey');
   try { keyBox.value = localStorage.getItem('hpl_xai_key') || ''; } catch (e) {}
-  $('grokbtn').addEventListener('click', function () {
-    var key = keyBox.value.trim();
+
+  function currentRequest() {
     var text = $('body').value.replace(/\r\n?/g, '\n');
-    if (!key) { $('grokstatus').textContent = 'xAI API key를 넣어 주세요 (console.x.ai).'; return; }
-    if (!text.trim()) { $('grokstatus').textContent = '본문이 비어 있어요.'; return; }
+    var before = HangulPostLint.lint(text, opts());
+    return { text: text, before: before, req: HangulPostLint.buildGrokRequest(text, before, $('model').value.trim()) };
+  }
+
+  $('reqbtn').addEventListener('click', function () {
+    var c = currentRequest();
+    $('reqpreview').textContent = 'POST ' + HangulPostLint.GROK_API_URL + '\n\n' + JSON.stringify(c.req, null, 2);
+    $('reqpreview').hidden = !$('reqpreview').hidden;
+  });
+
+  $('grokbtn').addEventListener('click', function () {
+    var L = t();
+    var key = keyBox.value.trim();
+    var c = currentRequest();
+    if (!key) { $('grokstatus').textContent = L.needKey; return; }
+    if (!c.text.trim()) { $('grokstatus').textContent = L.empty; return; }
+    if (!c.before.issues.length) { $('grokstatus').textContent = L.clean; return; }
     try { localStorage.setItem('hpl_xai_key', key); } catch (e) {}
-    var opts = { keyword: $('keyword').value.trim(), title: $('title').value.trim() };
-    var before = HangulPostLint.lint(text, opts);
-    if (!before.issues.length) { $('grokstatus').textContent = '고칠 곳이 없어요.'; return; }
-    $('grokstatus').textContent = 'Grok이 고치는 중...';
+    $('grokstatus').textContent = L.working;
     $('grokbtn').disabled = true;
     fetch(HangulPostLint.GROK_API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-      body: JSON.stringify(HangulPostLint.buildGrokRequest(text, before, $('model').value.trim()))
+      body: JSON.stringify(c.req)
     }).then(function (r) {
       return r.json().then(function (d) { if (!r.ok) throw new Error((d && (d.error || d.message)) || ('HTTP ' + r.status)); return d; });
     }).then(function (d) {
       var fixed = d.choices[0].message.content.trim();
-      var after = HangulPostLint.lint(fixed, opts);
+      var after = HangulPostLint.lint(fixed, opts());
       $('grokfixed').value = fixed;
-      $('grokscore').textContent = before.score + ' → ' + after.score;
-      $('grokdelta').textContent = '지적 ' + before.issues.length + '개 → ' + after.issues.length + '개';
+      $('grokscore').textContent = c.before.score + ' → ' + after.score;
+      $('grokdelta').textContent = L.delta(c.before.issues.length, after.issues.length);
       $('grokout').hidden = false;
       $('grokstatus').textContent = '';
     }).catch(function (e) {
-      $('grokstatus').textContent = '오류: ' + e.message;
+      $('grokstatus').textContent = L.err + e.message;
     }).then(function () { $('grokbtn').disabled = false; });
   });
   $('grokapply').addEventListener('click', function () { $('body').value = $('grokfixed').value; run(); });
-  $('export').addEventListener('click', function () {
-    if (!last) run();
-    navigator.clipboard.writeText(JSON.stringify(last, null, 2)).then(function () { $('export').textContent = '복사됨'; setTimeout(function () { $('export').textContent = '결과 JSON 복사'; }, 1200); });
-  });
+
+  applyLang();
 })();
 </script>
 </body>

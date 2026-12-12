@@ -71,6 +71,11 @@ test('CRLF input is normalized', () => {
   assert.strictEqual(r.stats.paragraphs, 2);
 });
 
+test('English messages with lang: en', () => {
+  const r = lint('정말 정말 좋아요.', { lang: 'en' });
+  assert.ok(r.issues[0].message.startsWith('Same word twice in a row'));
+});
+
 test('Grok request carries findings and post', () => {
   const { buildGrokRequest } = require('./lint');
   const text = '정말 정말 좋아요.';

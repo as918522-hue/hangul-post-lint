@@ -4,7 +4,9 @@
 
 **Pre-publish linter for Korean blog posts.** Paste a draft, get every line that will make it read like filler, sound repetitive, or get flagged as risky ad copy, before it goes live.
 
-**Live demo:** https://as918522-hue.github.io/hangul-post-lint/ (runs fully in your browser, nothing is uploaded)
+**Live demo:** https://as918522-hue.github.io/hangul-post-lint/ (Korean / English UI; linting runs fully in your browser)
+
+![hangul-post-lint web demo](screenshot.jpg)
 
 한국어 블로그 원고(네이버 블로그 등)를 발행 전에 검사하는 도구예요. 말투 반복, 같은 구절 반복, 광고 위험 표현, 키워드 위치를 잡아내고, 원하면 Grok이 지적된 부분만 고친 수정안을 만들어요.
 
@@ -36,6 +38,38 @@ This tool packages those checks as standalone rules with exact positions, so a d
 
 Each issue has a character offset, length and excerpt. The result also includes stats (chars with/without spaces, paragraphs, sentences) and a 0-100 score. All limits and word lists are options.
 
+## Example
+
+Input: [`sample.txt`](sample.txt), a short cafe review with the problems we see most often.
+
+```
+$ node cli.js sample.txt --keyword "성수 카페" --title "주말 나들이 기록" --lang en
+
+sample.txt
+  181 chars (no spaces) / 5 paragraphs / 12 sentences / score 57
+  keyword "성수 카페": 1x, 5.5 per 1,000 chars, in title X, in first paragraph X
+  [!] keyword-title: Keyword missing from the title: "성수 카페"
+  [-] keyword-intro: Keyword does not appear in the first paragraph.
+  [!] ending-overuse: The ~네요 ending appears 2 times (max 1). It reads as filler; use a plain declarative ending (~해요/~입니다).
+      … 좋네요. 커피도 정말 맛있네요. 이번 디저트 세트 구성의…
+  [x] self-genitive: "구성의 구성" repeats the same noun around 의 ("X of X"), a typical drafting glitch.
+      …있네요. 이번 디저트 세트 구성의 구성이 알차서 정말 만족했어요.…
+  [!] ending-overuse: The ~더라고요 ending appears 2 times (max 1). It reads as filler; use a plain declarative ending (~해요/~입니다).
+      …친절하더라고요. 가격도 괜찮더라고요. 주차 공간이 넉넉한 편이…
+  [!] phrase-repeat: The phrase "주차 공간이 넉넉한" is repeated 2 times in the post.
+      …라 차를 가져가도 편해요. 주차 공간이 넉넉한 덕분에 오래 머물렀어요. …
+  [!] ad-risk: "최고" is an absolute/superlative claim. Without evidence it can violate Korean ad-labeling rules.
+      …에 오래 머물렀어요. 동네 최고 카페라고 자신 있게 말할 …
+  [!] ad-risk: "무조건" is an absolute/superlative claim. Without evidence it can violate Korean ad-labeling rules.
+      … 말할 수 있어요. 재방문 무조건 할 거예요. 정말 정말 추…
+  [x] word-repeat: Same word twice in a row: "정말"
+      …재방문 무조건 할 거예요. 정말 정말 추천해요!
+  [-] filler-overuse: Intensifier "정말" used 5 times (recommended max 3).
+      …재방문 무조건 할 거예요. 정말 정말 추천해요!
+  [-] filler-overuse: Intensifier "정말" used 5 times (recommended max 3).
+      … 무조건 할 거예요. 정말 정말 추천해요!
+```
+
 ## Use it
 
 ### Browser
@@ -48,6 +82,7 @@ Open the [live demo](https://as918522-hue.github.io/hangul-post-lint/) or `index
 node cli.js post.txt --keyword "성수 카페" --title "성수 카페 추천"
 node cli.js drafts/*.txt --json            # machine-readable output
 node cli.js post.txt --fail-under 80        # exit 1 if any post scores below 80 (CI / publishing gate)
+node cli.js post.txt --lang en              # English messages
 ```
 
 ```js
